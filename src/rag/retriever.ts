@@ -1,4 +1,5 @@
 import { searchLocalKnowledge } from "./local-vector-store";
+import type { RetrievalResult } from "./types";
 
 export type { RetrievalResult } from "./types";
 

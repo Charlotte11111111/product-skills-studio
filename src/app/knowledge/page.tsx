@@ -44,11 +44,14 @@ interface KnowledgeDocument {
 }
 
 interface DocumentPreview {
+  id: string | null;
   filename: string;
+  category: string;
   categoryLabel: string;
   content: string;
   chunkCount: number;
   indexedAt: string | null;
+  filepath?: string;
 }
 
 export default function KnowledgePage() {
@@ -61,8 +64,16 @@ export default function KnowledgePage() {
   const [indexing, setIndexing] = useState(false);
   const [loadingDocs, setLoadingDocs] = useState(true);
   const [preview, setPreview] = useState<DocumentPreview | null>(null);
+  const [selectedDoc, setSelectedDoc] = useState<KnowledgeDocument | null>(null);
+  const [isEditing, setIsEditing] = useState(false);
+  const [editFilename, setEditFilename] = useState("");
+  const [editCategory, setEditCategory] = useState("prd_templates");
+  const [editContent, setEditContent] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [showUpload, setShowUpload] = useState(false);
+  const [uploadMode, setUploadMode] = useState<"manual" | "file">("manual");
   const [uploadCategory, setUploadCategory] = useState("prd_templates");
   const [uploadFilename, setUploadFilename] = useState("");
   const [uploadContent, setUploadContent] = useState("");
@@ -136,6 +147,16 @@ export default function KnowledgePage() {
     }
   }
 
+  function getDefaultUploadCategory() {
+    return activeCategory !== "all" ? activeCategory : "prd_templates";
+  }
+
+  function openUploadPanel(mode: "manual" | "file") {
+    setUploadMode(mode);
+    setUploadCategory(getDefaultUploadCategory());
+    setShowUpload(true);
+  }
+
   async function handleUpload() {
     if (!uploadFilename.trim() || uploadContent.trim().length < 20) {
       alert("请填写文件名和内容（至少 20 字符）");
@@ -162,10 +183,15 @@ export default function KnowledgePage() {
         throw new Error(getResponseErrorMessage(res, data, text));
       }
 
-      alert(`文档已添加并索引，共 ${data?.chunksCreated ?? 0} 个分块`);
+      alert(
+        `文档已添加到「${UPLOAD_CATEGORIES.find((c) => c.key === uploadCategory)?.label}」，共 ${data?.chunksCreated ?? 0} 个分块`
+      );
       setUploadFilename("");
       setUploadContent("");
       setShowUpload(false);
+      if (activeCategory === "all") {
+        setActiveCategory(uploadCategory);
+      }
       await loadDocuments();
     } catch (error) {
       alert(error instanceof Error ? error.message : "添加失败");
@@ -186,11 +212,35 @@ export default function KnowledgePage() {
     const content = await file.text();
     setUploadFilename(file.name);
     setUploadContent(content);
+    setUploadMode("file");
     setShowUpload(true);
     event.target.value = "";
   }
 
+  function handlePickFile() {
+    if (!uploadCategory) {
+      alert("请先选择要添加到的板块");
+      return;
+    }
+    fileInputRef.current?.click();
+  }
+
+  function getDocumentApiPath(doc: KnowledgeDocument) {
+    return `/api/knowledge/documents/${encodeURIComponent(doc.id)}`;
+  }
+
+  function getDocumentDeletePath(doc: KnowledgeDocument) {
+    const params = new URLSearchParams();
+    if (doc.filepath) {
+      params.set("filepath", doc.filepath);
+    }
+    const query = params.toString();
+    return `${getDocumentApiPath(doc)}${query ? `?${query}` : ""}`;
+  }
+
   async function handlePreview(doc: KnowledgeDocument) {
+    setSelectedDoc(doc);
+    setIsEditing(false);
     setPreviewLoading(true);
     try {
       const params = new URLSearchParams();
@@ -209,17 +259,135 @@ export default function KnowledgePage() {
         throw new Error(getResponseErrorMessage(res, data, text));
       }
 
-      setPreview({
+      const nextPreview = {
+        id: data!.id ?? doc.id,
         filename: data!.filename,
+        category: data!.category,
         categoryLabel: data!.categoryLabel,
         content: data!.content,
         chunkCount: data!.chunkCount,
         indexedAt: data!.indexedAt,
-      });
+        filepath: doc.filepath,
+      };
+
+      setPreview(nextPreview);
+      setEditFilename(nextPreview.filename);
+      setEditCategory(nextPreview.category);
+      setEditContent(nextPreview.content);
     } catch (error) {
       alert(error instanceof Error ? error.message : "预览失败");
     } finally {
       setPreviewLoading(false);
+    }
+  }
+
+  function startEditing() {
+    if (!preview) return;
+    setEditFilename(preview.filename);
+    setEditCategory(preview.category);
+    setEditContent(preview.content);
+    setIsEditing(true);
+  }
+
+  async function handleSaveEdit() {
+    if (!selectedDoc || !preview) return;
+
+    if (editContent.trim().length < 20) {
+      alert("文档内容至少 20 个字符");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const res = await fetch(getDocumentApiPath(selectedDoc), {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          content: editContent,
+          filename: editFilename,
+          category: editCategory,
+          filepath: selectedDoc.filepath,
+          indexNow: true,
+        }),
+      });
+
+      const { data, text } = await readJsonResponse<
+        ApiErrorBody & {
+          filename?: string;
+          category?: string;
+          categoryLabel?: string;
+          filepath?: string;
+          chunksCreated?: number;
+        }
+      >(res);
+
+      if (!res.ok) {
+        throw new Error(getResponseErrorMessage(res, data, text));
+      }
+
+      alert(`文档已更新并重新索引，共 ${data?.chunksCreated ?? 0} 个分块`);
+      setIsEditing(false);
+      await loadDocuments();
+
+      const updatedDoc: KnowledgeDocument = {
+        id: preview.id ?? selectedDoc.id,
+        filename: data?.filename ?? editFilename,
+        category: data?.category ?? editCategory,
+        categoryLabel: data?.categoryLabel ?? preview.categoryLabel,
+        filepath: data?.filepath ?? selectedDoc.filepath,
+        chunkCount: data?.chunksCreated ?? preview.chunkCount,
+        indexedAt: new Date().toISOString(),
+      };
+
+      setSelectedDoc(updatedDoc);
+      setPreview({
+        id: updatedDoc.id,
+        filename: updatedDoc.filename,
+        category: updatedDoc.category,
+        categoryLabel: updatedDoc.categoryLabel,
+        content: editContent,
+        chunkCount: updatedDoc.chunkCount,
+        indexedAt: updatedDoc.indexedAt,
+        filepath: updatedDoc.filepath,
+      });
+      setEditFilename(updatedDoc.filename);
+      setEditCategory(updatedDoc.category);
+      setEditContent(editContent);
+    } catch (error) {
+      alert(error instanceof Error ? error.message : "更新失败");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDelete() {
+    if (!selectedDoc || !preview) return;
+
+    const confirmed = window.confirm(
+      `确定删除「${preview.filename}」吗？此操作不可恢复。`
+    );
+    if (!confirmed) return;
+
+    setDeleting(true);
+    try {
+      const res = await fetch(getDocumentDeletePath(selectedDoc), {
+        method: "DELETE",
+      });
+      const { data, text } = await readJsonResponse<ApiErrorBody>(res);
+
+      if (!res.ok) {
+        throw new Error(getResponseErrorMessage(res, data, text));
+      }
+
+      setPreview(null);
+      setSelectedDoc(null);
+      setIsEditing(false);
+      await loadDocuments();
+      alert("文档已删除");
+    } catch (error) {
+      alert(error instanceof Error ? error.message : "删除失败");
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -235,12 +403,15 @@ export default function KnowledgePage() {
         description="团队规范与模板 — 通过语义检索增强 Skill 输出"
         action={
           <div className="flex gap-2">
-            <Button variant="outline" onClick={() => setShowUpload((v) => !v)}>
+            <Button
+              variant="outline"
+              onClick={() => openUploadPanel("manual")}
+            >
               + 添加文档
             </Button>
             <Button
               variant="outline"
-              onClick={() => fileInputRef.current?.click()}
+              onClick={() => openUploadPanel("file")}
             >
               上传 .md
             </Button>
@@ -278,27 +449,55 @@ export default function KnowledgePage() {
         </Card>
 
         {showUpload && (
-          <Card className="mb-6">
+          <Card className="mb-6 border-primary/30">
             <CardHeader>
-              <CardTitle className="text-base">手动添加文档</CardTitle>
+              <CardTitle className="text-base">
+                {uploadMode === "file" ? "上传 Markdown 文件" : "手动添加文档"}
+              </CardTitle>
+              <CardDescription>
+                请先选择要添加到的板块，再填写内容或选择文件
+              </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="grid gap-4 md:grid-cols-2">
-                <div>
-                  <label className="mb-2 block text-sm font-medium">分类</label>
-                  <select
-                    value={uploadCategory}
-                    onChange={(e) => setUploadCategory(e.target.value)}
-                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                  >
-                    {UPLOAD_CATEGORIES.map((cat) => (
-                      <option key={cat.key} value={cat.key}>
-                        {cat.label}
-                      </option>
-                    ))}
-                  </select>
+              <div>
+                <label className="mb-2 block text-sm font-medium">
+                  添加到板块 <span className="text-destructive">*</span>
+                </label>
+                <select
+                  value={uploadCategory}
+                  onChange={(e) => setUploadCategory(e.target.value)}
+                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm md:max-w-sm"
+                >
+                  {UPLOAD_CATEGORIES.map((cat) => (
+                    <option key={cat.key} value={cat.key}>
+                      {cat.label}
+                    </option>
+                  ))}
+                </select>
+                {activeCategory !== "all" && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    当前已预选「
+                    {CATEGORIES.find((c) => c.key === activeCategory)?.label}
+                    」板块，可在此修改
+                  </p>
+                )}
+              </div>
+
+              {uploadMode === "file" && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button type="button" variant="secondary" onClick={handlePickFile}>
+                    选择 Markdown 文件
+                  </Button>
+                  {uploadFilename && (
+                    <span className="text-sm text-muted-foreground">
+                      已选：{uploadFilename}
+                    </span>
+                  )}
                 </div>
-                <div>
+              )}
+
+              <div className="grid gap-4 md:grid-cols-2">
+                <div className={uploadMode === "file" ? "md:col-span-2" : ""}>
                   <label className="mb-2 block text-sm font-medium">文件名</label>
                   <input
                     type="text"
@@ -310,7 +509,9 @@ export default function KnowledgePage() {
                 </div>
               </div>
               <div>
-                <label className="mb-2 block text-sm font-medium">Markdown 内容</label>
+                <label className="mb-2 block text-sm font-medium">
+                  Markdown 内容
+                </label>
                 <Textarea
                   value={uploadContent}
                   onChange={(e) => setUploadContent(e.target.value)}
@@ -320,9 +521,18 @@ export default function KnowledgePage() {
               </div>
               <div className="flex gap-2">
                 <Button onClick={handleUpload} disabled={uploading}>
-                  {uploading ? "保存并索引中..." : "保存并索引"}
+                  {uploading
+                    ? "保存并索引中..."
+                    : `保存到「${UPLOAD_CATEGORIES.find((c) => c.key === uploadCategory)?.label}」`}
                 </Button>
-                <Button variant="outline" onClick={() => setShowUpload(false)}>
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setShowUpload(false);
+                    setUploadFilename("");
+                    setUploadContent("");
+                  }}
+                >
                   取消
                 </Button>
               </div>
@@ -399,7 +609,12 @@ export default function KnowledgePage() {
                       <button
                         type="button"
                         onClick={() => handlePreview(doc)}
-                        className="flex w-full items-center justify-between rounded-md p-2 text-left hover:bg-accent"
+                        className={`flex w-full items-center justify-between rounded-md p-2 text-left hover:bg-accent ${
+                          selectedDoc?.id === doc.id &&
+                          selectedDoc?.filepath === doc.filepath
+                            ? "bg-accent"
+                            : ""
+                        }`}
                       >
                         <div className="min-w-0 flex-1">
                           <div className="truncate text-sm">📄 {doc.filename}</div>
@@ -422,11 +637,81 @@ export default function KnowledgePage() {
 
           <Card>
             <CardHeader>
-              <CardTitle className="text-lg">文档预览</CardTitle>
+              <div className="flex items-center justify-between gap-2">
+                <CardTitle className="text-lg">文档预览</CardTitle>
+                {preview && !isEditing && (
+                  <div className="flex gap-2">
+                    <Button variant="outline" size="sm" onClick={startEditing}>
+                      编辑
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={handleDelete}
+                      disabled={deleting}
+                    >
+                      {deleting ? "删除中..." : "删除"}
+                    </Button>
+                  </div>
+                )}
+              </div>
             </CardHeader>
             <CardContent>
               {previewLoading ? (
                 <p className="text-sm text-muted-foreground">加载预览...</p>
+              ) : preview && isEditing ? (
+                <div className="space-y-4">
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <div>
+                      <label className="mb-2 block text-sm font-medium">
+                        分类
+                      </label>
+                      <select
+                        value={editCategory}
+                        onChange={(e) => setEditCategory(e.target.value)}
+                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                      >
+                        {UPLOAD_CATEGORIES.map((cat) => (
+                          <option key={cat.key} value={cat.key}>
+                            {cat.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-2 block text-sm font-medium">
+                        文件名
+                      </label>
+                      <input
+                        type="text"
+                        value={editFilename}
+                        onChange={(e) => setEditFilename(e.target.value)}
+                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="mb-2 block text-sm font-medium">
+                      Markdown 内容
+                    </label>
+                    <Textarea
+                      value={editContent}
+                      onChange={(e) => setEditContent(e.target.value)}
+                      rows={16}
+                    />
+                  </div>
+                  <div className="flex gap-2">
+                    <Button onClick={handleSaveEdit} disabled={saving}>
+                      {saving ? "保存并索引中..." : "保存并重新索引"}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      onClick={() => setIsEditing(false)}
+                    >
+                      取消
+                    </Button>
+                  </div>
+                </div>
               ) : preview ? (
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-center gap-2">

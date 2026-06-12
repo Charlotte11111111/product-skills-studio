@@ -68,21 +68,42 @@ async function indexFileRecord(file: {
   content: string;
 }) {
   const chunks = chunkMarkdown(file.content);
+  const normalizedPath = path.resolve(
+    path.isAbsolute(file.filepath)
+      ? file.filepath
+      : path.join(KB_ROOT, file.filepath)
+  );
 
-  const doc = await db.knowledgeDocument.upsert({
-    where: { filepath: file.filepath },
-    create: {
-      filename: file.filename,
-      category: file.category,
-      filepath: file.filepath,
-      chunkCount: chunks.length,
-      indexedAt: new Date(),
-    },
-    update: {
-      chunkCount: chunks.length,
-      indexedAt: new Date(),
+  const existing = await db.knowledgeDocument.findFirst({
+    where: {
+      OR: [
+        { filepath: normalizedPath },
+        { filepath: file.filepath },
+        { filename: file.filename, category: file.category },
+      ],
     },
   });
+
+  const doc = existing
+    ? await db.knowledgeDocument.update({
+        where: { id: existing.id },
+        data: {
+          filename: file.filename,
+          category: file.category,
+          filepath: normalizedPath,
+          chunkCount: chunks.length,
+          indexedAt: new Date(),
+        },
+      })
+    : await db.knowledgeDocument.create({
+        data: {
+          filename: file.filename,
+          category: file.category,
+          filepath: normalizedPath,
+          chunkCount: chunks.length,
+          indexedAt: new Date(),
+        },
+      });
 
   await db.knowledgeChunk.deleteMany({ where: { documentId: doc.id } });
 
@@ -108,15 +129,19 @@ async function indexFileRecord(file: {
   return { documentId: doc.id, chunksCreated: chunks.length };
 }
 
-export async function indexKnowledgeDocument(filepath: string) {
-  const absolutePath = path.isAbsolute(filepath)
-    ? filepath
-    : path.join(KB_ROOT, filepath);
+export async function indexKnowledgeDocument(
+  filepath: string,
+  explicitCategory?: string
+) {
+  const absolutePath = path.resolve(
+    path.isAbsolute(filepath) ? filepath : path.join(KB_ROOT, filepath)
+  );
   const content = await fs.readFile(absolutePath, "utf-8");
   const filename = path.basename(absolutePath);
   const categoryDir = path.basename(path.dirname(absolutePath));
 
   const category =
+    explicitCategory ??
     Object.entries(CATEGORY_DIRS).find(([, dir]) => dir === categoryDir)?.[0] ??
     categoryDir;
 
