@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { GripVertical, Plus, Trash2 } from "lucide-react";
 import { AppHeader } from "@/components/layout/app-header";
@@ -23,40 +23,27 @@ import {
   labelWorkflowStatus,
 } from "@/lib/i18n/labels";
 import { AGENT_CONFIGS, type AgentConfig } from "@/types/agent";
-
-interface WorkflowStep {
-  id: string;
-  skillSlug: string;
-  agentRole: string;
-  stepOrder: number;
-  status: string;
-  output: string;
-  errorMessage?: string | null;
-}
-
-interface WorkflowData {
-  id: string;
-  title: string;
-  mode: string;
-  status: string;
-  input: string;
-  steps: WorkflowStep[];
-  deliverables: Array<{
-    id: string;
-    type: string;
-    title: string;
-    content: string;
-  }>;
-}
+import { useDemoStore, useHydrated } from "@/lib/demo/hooks";
+import {
+  addWorkflowSteps,
+  completeStepWithOutput,
+  deleteWorkflowStep,
+  reorderWorkflowSteps,
+  setStepStatus,
+} from "@/lib/demo/store";
+import { buildMockSkillOutput, delay } from "@/lib/demo/mock-run";
+import type { DemoWorkflowStep } from "@/lib/demo/types";
 
 interface WorkflowBuilderProps {
   workflowId: string;
 }
 
 export function WorkflowBuilder({ workflowId }: WorkflowBuilderProps) {
-  const [workflow, setWorkflow] = useState<WorkflowData | null>(null);
+  const hydrated = useHydrated();
+  const store = useDemoStore();
+  const workflow = store.workflows.find((item) => item.id === workflowId) ?? null;
+
   const [activeStep, setActiveStep] = useState(0);
-  const [loading, setLoading] = useState(true);
   const [runningStepId, setRunningStepId] = useState<string | null>(null);
   const [showAddSkills, setShowAddSkills] = useState(false);
   const [newSkillSlugs, setNewSkillSlugs] = useState<string[]>([]);
@@ -65,61 +52,58 @@ export function WorkflowBuilder({ workflowId }: WorkflowBuilderProps) {
   const [error, setError] = useState("");
   const [showDeliverables, setShowDeliverables] = useState(false);
 
-  const loadWorkflow = useCallback(async () => {
-    const res = await fetch(`/api/workflows/${workflowId}`);
-    const data = await res.json();
-    setWorkflow(data);
-    setLoading(false);
-    return data as WorkflowData;
-  }, [workflowId]);
-
   useEffect(() => {
-    loadWorkflow();
-  }, [loadWorkflow]);
+    if (!workflow) return;
+    setActiveStep((current) =>
+      Math.min(current, Math.max(workflow.steps.length - 1, 0))
+    );
+  }, [workflow?.steps.length]);
 
   async function handleRunStep(stepId: string) {
+    if (!workflow) return;
     setRunningStepId(stepId);
     setError("");
 
     try {
-      const res = await fetch(
-        `/api/workflows/${workflowId}/steps/${stepId}/run`,
-        { method: "POST" }
-      );
-      const data = await res.json();
+      setStepStatus(workflowId, stepId, "running", {
+        startedAt: new Date().toISOString(),
+        errorMessage: null,
+      });
 
-      if (!res.ok) {
-        throw new Error(data.error?.message ?? "运行失败");
-      }
+      await delay(700);
 
-      setWorkflow(data);
+      const step = workflow.steps.find((item) => item.id === stepId);
+      if (!step) throw new Error("步骤不存在");
+
+      const mock = buildMockSkillOutput({
+        skillSlug: step.skillSlug,
+        workflowTitle: workflow.title,
+        workflowInput: workflow.input,
+      });
+
+      completeStepWithOutput({
+        workflowId,
+        stepId,
+        output: mock.content,
+        deliverableType: mock.deliverableType,
+        deliverableTitle: mock.deliverableTitle,
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "运行失败");
-      await loadWorkflow();
+      setStepStatus(workflowId, stepId, "failed", {
+        errorMessage: err instanceof Error ? err.message : "运行失败",
+      });
     } finally {
       setRunningStepId(null);
     }
   }
 
-  async function handleAddSkills() {
+  function handleAddSkills() {
     if (newSkillSlugs.length === 0) return;
-
     setAddingSkills(true);
     setError("");
-
     try {
-      const res = await fetch(`/api/workflows/${workflowId}/steps`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ skillSlugs: newSkillSlugs }),
-      });
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.error?.message ?? "添加 Skill 失败");
-      }
-
-      setWorkflow(data);
+      addWorkflowSteps(workflowId, newSkillSlugs);
       setNewSkillSlugs([]);
       setShowAddSkills(false);
     } catch (err) {
@@ -129,75 +113,25 @@ export function WorkflowBuilder({ workflowId }: WorkflowBuilderProps) {
     }
   }
 
-  async function handlePauseStep(stepId: string) {
-    setError("");
-
-    try {
-      const res = await fetch(
-        `/api/workflows/${workflowId}/steps/${stepId}/pause`,
-        { method: "POST" }
-      );
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.error?.message ?? "暂停失败");
-      }
-
-      setWorkflow(data.run);
-      setRunningStepId(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "暂停失败");
-      await loadWorkflow();
-    }
+  function handlePauseStep(stepId: string) {
+    setStepStatus(workflowId, stepId, "pending", {
+      errorMessage: "已暂停（Demo）",
+    });
+    setRunningStepId(null);
   }
 
-  async function handleDeleteStep(stepId: string, stepName: string) {
-    if (!window.confirm(`确定要删除 Skill「${stepName}」吗？`)) {
-      return;
-    }
-
+  function handleDeleteStep(stepId: string, stepName: string) {
+    if (!window.confirm(`确定要删除 Skill「${stepName}」吗？`)) return;
     setError("");
-
-    try {
-      const res = await fetch(
-        `/api/workflows/${workflowId}/steps/${stepId}`,
-        { method: "DELETE" }
-      );
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.error?.message ?? "删除失败");
-      }
-
-      setWorkflow(data);
-      setActiveStep((current) =>
-        Math.min(current, Math.max(data.steps.length - 1, 0))
-      );
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "删除失败");
-    }
+    deleteWorkflowStep(workflowId, stepId);
   }
 
-  async function handleReorderSteps(nextOrder: WorkflowStep[]) {
-    try {
-      const res = await fetch(`/api/workflows/${workflowId}/steps`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          orderedStepIds: nextOrder.map((step) => step.id),
-        }),
-      });
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.error?.message ?? "排序失败");
-      }
-
-      setWorkflow(data);
-      setError("");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "排序失败");
-    }
+  function handleReorderSteps(nextOrder: DemoWorkflowStep[]) {
+    reorderWorkflowSteps(
+      workflowId,
+      nextOrder.map((step) => step.id)
+    );
+    setError("");
   }
 
   function handleDrop(targetIndex: number) {
@@ -219,7 +153,7 @@ export function WorkflowBuilder({ workflowId }: WorkflowBuilderProps) {
     handleReorderSteps(steps);
   }
 
-  if (loading) {
+  if (!hydrated) {
     return (
       <PageContainer>
         <p className="text-muted-foreground">加载工作流...</p>
@@ -231,6 +165,9 @@ export function WorkflowBuilder({ workflowId }: WorkflowBuilderProps) {
     return (
       <PageContainer>
         <p>工作流不存在</p>
+        <Button asChild className="mt-4" variant="outline">
+          <Link href="/workflows">返回列表</Link>
+        </Button>
       </PageContainer>
     );
   }
@@ -254,7 +191,7 @@ export function WorkflowBuilder({ workflowId }: WorkflowBuilderProps) {
     <>
       <AppHeader
         title={workflow.title}
-        description={`模式：${labelWorkflowMode(workflow.mode)} · 状态：${labelWorkflowStatus(workflow.status)}`}
+        description={`模式：${labelWorkflowMode(workflow.mode)} · 状态：${labelWorkflowStatus(workflow.status)} · 本地 Demo`}
         action={
           <div className="flex gap-2">
             <Button variant="outline" asChild>
@@ -304,7 +241,7 @@ export function WorkflowBuilder({ workflowId }: WorkflowBuilderProps) {
             添加 Skill
           </Button>
           <span className="text-xs text-muted-foreground">
-            拖拽步骤可调整尚未运行的 Skill 顺序
+            拖拽步骤可调整尚未运行的 Skill 顺序 · 运行结果写入浏览器本地
           </span>
         </div>
 
@@ -469,8 +406,8 @@ export function WorkflowBuilder({ workflowId }: WorkflowBuilderProps) {
               ) : (
                 <p className="text-sm text-muted-foreground">
                   {runningStepId
-                    ? "Agent 正在生成..."
-                    : "点击「开始运行」执行当前 Skill"}
+                    ? "Demo Agent 正在生成..."
+                    : "点击「开始运行」执行当前 Skill（本地模拟产出）"}
                 </p>
               )}
             </CardContent>

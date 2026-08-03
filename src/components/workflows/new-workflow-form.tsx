@@ -17,12 +17,14 @@ import {
   SkillStepPicker,
   useFullWorkflowSlugs,
 } from "@/components/workflows/skill-step-picker";
+import { createWorkflow } from "@/lib/demo/store";
 
 export function NewWorkflowForm() {
   const router = useRouter();
   const fullSlugs = useFullWorkflowSlugs();
 
-  const [selectedSlugs, setSelectedSlugs] = useState<string[]>(fullSlugs);
+  // Demo：默认不预选任何 Skill
+  const [selectedSlugs, setSelectedSlugs] = useState<string[]>([]);
   const [title, setTitle] = useState("");
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -47,22 +49,13 @@ export function NewWorkflowForm() {
         selectedSlugs.length === fullSlugs.length &&
         selectedSlugs.every((slug, index) => slug === fullSlugs[index]);
 
-      const res = await fetch("/api/workflows", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          mode: isFullPreset ? "full" : "custom",
-          skillSlugs: isFullPreset ? undefined : selectedSlugs,
-          title,
-          input,
-        }),
+      const run = createWorkflow({
+        mode: isFullPreset ? "full" : selectedSlugs.length === 1 ? "single" : "custom",
+        skillSlugs: selectedSlugs,
+        skillSlug: selectedSlugs[0],
+        title,
+        input,
       });
-
-      const run = await res.json();
-
-      if (!res.ok) {
-        throw new Error(run.error?.message ?? "创建工作流失败");
-      }
 
       router.push(`/workflows/${run.id}`);
     } catch (err) {
@@ -74,14 +67,14 @@ export function NewWorkflowForm() {
 
   return (
     <>
-      <AppHeader title="新建工作流" description="自由搭配 Skill，逐步手动运行" />
+      <AppHeader title="新建工作流" description="自由搭配 Skill，逐步手动运行（数据保存在浏览器本地）" />
       <PageContainer>
         <div className="mx-auto max-w-3xl space-y-6">
           <Card>
             <CardHeader>
               <CardTitle>选择 Skill 组合</CardTitle>
               <CardDescription>
-                点击添加 Skill，拖拽调整顺序。你可以只选几个，也可以随时在工作流详情页追加。
+                默认不预选。点击添加 Skill，拖拽调整顺序；也可使用全流程预设。
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -136,7 +129,7 @@ export function NewWorkflowForm() {
                 {loading ? "创建中..." : "创建工作流"}
               </Button>
               <p className="text-xs text-muted-foreground">
-                创建后不会自动运行，你需要在工作流详情页逐个点击「开始运行」。
+                创建后数据写入浏览器 localStorage，不依赖后端。详情页可逐步点击「开始运行」查看 Demo 产出。
               </p>
             </CardContent>
           </Card>

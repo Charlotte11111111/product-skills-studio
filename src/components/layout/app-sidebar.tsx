@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
+import { useDemoStore, useHydrated } from "@/lib/demo/hooks";
 
 const NAV_ITEMS = [
   { href: "/", label: "工作台", icon: "🏠" },
@@ -14,6 +15,13 @@ const NAV_ITEMS = [
 
 export function AppSidebar() {
   const pathname = usePathname();
+  const hydrated = useHydrated();
+  const store = useDemoStore();
+  const docCount = store.knowledgeDocs.length;
+  const chunkCount = store.knowledgeDocs.reduce(
+    (sum, doc) => sum + doc.chunkCount,
+    0
+  );
 
   return (
     <aside className="flex w-56 flex-col border-r bg-card">
@@ -47,9 +55,11 @@ export function AppSidebar() {
       </nav>
 
       <div className="border-t p-4 text-xs text-muted-foreground">
-        <div className="font-medium text-foreground">知识库</div>
-        <div className="mt-1">📚 5 个分类</div>
-        <div>🔍 待索引</div>
+        <div className="font-medium text-foreground">本地 Demo 数据</div>
+        <div className="mt-1">
+          📚 {hydrated ? docCount : "—"} 篇文档 · 🔍 {hydrated ? chunkCount : "—"} chunks
+        </div>
+        <div className="mt-1">💾 浏览器 localStorage</div>
       </div>
     </aside>
   );

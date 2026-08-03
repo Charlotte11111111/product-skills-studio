@@ -1,86 +1,45 @@
 # Product Skills Studio
 
-AI-native 产品工作空间：将成熟的产品管理方法论转化为可复用的 AI Skills，通过结构化工作流产出专业产品交付物。
+作品集 Demo：将产品方法论拆成可编排的 Skills，在浏览器本地完成「选 Skill → 逐步运行 → 沉淀交付物」。
 
-## 作品集亮点
+> 纯前端演示，数据写入 `localStorage`，**无需后端 / 数据库 / API Key**，可直接部署到 Vercel。
 
-| 能力维度 | 实现方式 |
-|---------|---------|
-| Prompt Engineering | 6 个独立 Skill 提示词 + Agent 系统提示 |
-| Workflow Design | 单 Skill 模式 + 全流程模式 |
-| Multi-Agent | LangGraph 编排 5 个专业 Agent |
-| RAG | ChromaDB + Markdown 知识库 |
-| AI Product Thinking | 端到端 Idea → Deliverables 链路 |
-| Vibe Coding | Cursor 驱动的快速迭代 |
+## 亮点
+
+| 能力 | 说明 |
+|------|------|
+| Skill 编排 | 自由搭配 6 个 Product Skill，支持拖拽排序 |
+| 工作流演示 | 示例「SaaS Onboarding」含完整 6 份交付物 |
+| 知识库 | 7 篇完整 Markdown（PRD / 评审 / 实验 / 埋点等） |
+| 本地持久化 | 工作流与交付物保存在浏览器，可下载 `.md` |
 
 ## 快速开始
 
 ```bash
-# 1. 安装依赖
 pnpm install
-
-# 2. 配置环境变量
-cp .env.example .env.local
-# 填入 ANTHROPIC_API_KEY 或 OPENAI_API_KEY
-
-# 3. 初始化数据库
-pnpm db:push
-
-# 4. 索引知识库
-pnpm kb:seed
-
-# 5. 启动开发服务器
 pnpm dev
 ```
 
 访问 http://localhost:3000
 
-## 项目结构
+## 部署到 Vercel
 
-```
-product-skills-studio/
-├── docs/architecture/     # 完整架构文档（8 篇）
-├── skills/                # 复用的 Product Skills（来自 lego/skills）
-├── knowledge-base/        # RAG 本地 Markdown 知识库
-├── prisma/                # 数据库 Schema
-├── src/
-│   ├── app/               # Next.js App Router 页面 & API
-│   ├── agents/            # LangGraph 多 Agent 工作流
-│   ├── rag/               # ChromaDB 检索层
-│   ├── components/        # UI 组件
-│   └── lib/               # 共享工具
-└── scripts/               # 种子数据 & 索引脚本
-```
+1. Import 本项目（若在 monorepo，Root Directory 设为 `product-skills-studio`）
+2. Framework Preset: **Next.js**
+3. Install: `pnpm install` · Build: `pnpm build`
+4. 无需配置 `DATABASE_URL` / `ANTHROPIC_API_KEY`
 
 ## 核心 Skills
 
-1. **Brainstorming** — 模糊想法 → 结构化产品概念
-2. **Write a PRD** — 引导式 PRD 生成
-3. **Requirement Review** — 四角色需求评审模拟
-4. **Writing Plans** — PRD → 执行计划
-5. **AB Test Setup** — 实验设计与样本量计算
-6. **Analytics Tracking** — 埋点方案与 KPI 框架
+1. Brainstorming — 想法 → 产品概念  
+2. Write a PRD — 引导式 PRD  
+3. Requirement Review — 四角色评审  
+4. Writing Plans — 执行计划  
+5. AB Test Setup — 实验设计  
+6. Analytics Tracking — 埋点方案  
 
-## 文档索引
+## 技术栈
 
-- [系统架构](docs/architecture/01-system-architecture.md)
-- [目录结构](docs/architecture/02-folder-structure.md)
-- [数据库 Schema](docs/architecture/03-database-schema.md)
-- [LangGraph 工作流](docs/architecture/04-langgraph-workflow.md)
-- [页面结构](docs/architecture/05-page-structure.md)
-- [API 设计](docs/architecture/06-api-design.md)
-- [MVP 路线图](docs/architecture/07-mvp-roadmap.md)
-- [开发任务清单](docs/architecture/08-development-tasks.md)
-
-## Tech Stack
-
-- **Frontend**: Next.js 15, Tailwind CSS, shadcn/ui
-- **Backend**: Node.js, TypeScript, Next.js API Routes
-- **AI**: Anthropic Claude / OpenAI (可切换)
-- **Agent**: LangGraph
-- **RAG**: ChromaDB + @langchain/community
-- **DB**: SQLite (Prisma) — 作品集友好，零配置
-
-## License
-
-MIT
+- Next.js 15（App Router）
+- React 19 + Tailwind CSS + shadcn/ui 风格组件
+- 浏览器 `localStorage` Demo Store

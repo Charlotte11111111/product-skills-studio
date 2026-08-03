@@ -2,41 +2,25 @@
 
 ## Project Overview
 
-AI-native product workspace with 6 reusable Skills orchestrated by 5 LangGraph Agents.
+Frontend-only portfolio demo: Skill orchestration UI with localStorage persistence.
+No Prisma / LangChain / ChromaDB runtime dependency.
 
 ## Key Paths
 
-- Skills: `skills/` (copied from lego/skills, do not modify at runtime)
-- Knowledge Base: `knowledge-base/`
-- Agents: `src/agents/`
-- Architecture Docs: `docs/architecture/`
+- Skills catalog (static markdown): `skills/`
+- Knowledge markdown source: `knowledge-base/`
+- Demo store (browser): `src/lib/demo/`
+- UI: `src/app/`, `src/components/`
 
 ## Development Commands
 
 ```bash
 pnpm install
-pnpm db:push
-pnpm kb:seed
 pnpm dev
+pnpm build
 ```
 
-## Architecture
+## Deploy (Vercel)
 
-See `docs/architecture/01-system-architecture.md` for full system design.
-
-## Agent Roles
-
-| Agent | Skills |
-|-------|--------|
-| Business Analyst | brainstorming |
-| Product Manager | write-a-prd, writing-plans |
-| QA Reviewer | requirement-review |
-| Data Analyst | ab-test-setup, analytics-tracking |
-| Coordinator | workflow orchestration |
-
-## When Making Changes
-
-1. Follow existing patterns in `src/`
-2. Update architecture docs if changing system design
-3. Run `pnpm db:push` after schema changes
-4. Re-index KB with `pnpm kb:seed` after adding knowledge docs
+Root Directory: `product-skills-studio` (if inside a monorepo) or this repo root.
+Framework: Next.js. No server env secrets required for the demo.

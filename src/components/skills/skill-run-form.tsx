@@ -16,6 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import type { SkillDefinition } from "@/types/skill";
 import { AGENT_CONFIGS } from "@/types/agent";
 import { INPUT_TYPE_LABELS, OUTPUT_TYPE_LABELS } from "@/lib/i18n/labels";
+import { createWorkflow } from "@/lib/demo/store";
 
 interface SkillRunFormProps {
   skill: SkillDefinition;
@@ -38,19 +39,15 @@ export function SkillRunForm({ skill }: SkillRunFormProps) {
     setError("");
 
     try {
-      const res = await fetch(`/api/skills/${skill.slug}/run`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ input, title: skill.name }),
+      const run = createWorkflow({
+        mode: "single",
+        skillSlugs: [skill.slug],
+        skillSlug: skill.slug,
+        title: skill.name,
+        input,
       });
 
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.error?.message ?? "创建工作流失败");
-      }
-
-      router.push(`/workflows/${data.workflowRunId}`);
+      router.push(`/workflows/${run.id}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "未知错误");
     } finally {
@@ -92,7 +89,7 @@ export function SkillRunForm({ skill }: SkillRunFormProps) {
             {loading ? "创建中..." : "▶ 创建工作流"}
           </Button>
           <p className="text-xs text-muted-foreground">
-            将创建一个单 Skill 工作流，进入详情页后点击「开始运行」执行。
+            将创建一个单 Skill 工作流（写入浏览器本地），进入详情页后点击「开始运行」。
           </p>
         </CardContent>
       </Card>

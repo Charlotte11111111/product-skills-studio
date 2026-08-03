@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { deleteWorkflow } from "@/lib/demo/store";
 
 interface DeleteWorkflowButtonProps {
   workflowId: string;
@@ -23,7 +24,7 @@ export function DeleteWorkflowButton({
 }: DeleteWorkflowButtonProps) {
   const router = useRouter();
 
-  async function handleDelete(event?: React.MouseEvent) {
+  function handleDelete(event?: React.MouseEvent) {
     event?.preventDefault();
     event?.stopPropagation();
 
@@ -32,19 +33,9 @@ export function DeleteWorkflowButton({
       return;
     }
 
-    const res = await fetch(`/api/workflows/${workflowId}`, {
-      method: "DELETE",
-    });
-
-    if (!res.ok) {
-      const data = await res.json();
-      alert(data.error?.message ?? "删除失败");
-      return;
-    }
-
+    deleteWorkflow(workflowId);
     onDeleted?.();
     router.push("/workflows");
-    router.refresh();
   }
 
   if (iconOnly) {

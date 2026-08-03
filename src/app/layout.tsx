@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { AppSidebar } from "@/components/layout/app-sidebar";
+import { EmbedShell } from "@/components/layout/embed-shell";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -16,10 +16,7 @@ export default function RootLayout({
   return (
     <html lang="zh-CN">
       <body className="min-h-screen antialiased">
-        <div className="flex min-h-screen">
-          <AppSidebar />
-          <div className="flex flex-1 flex-col">{children}</div>
-        </div>
+        <EmbedShell>{children}</EmbedShell>
       </body>
     </html>
   );

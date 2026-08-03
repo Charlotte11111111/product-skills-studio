@@ -1,26 +1,34 @@
+"use client";
+
 import Link from "next/link";
 import { AppHeader } from "@/components/layout/app-header";
 import { PageContainer } from "@/components/layout/page-container";
 import { DeliverableCards } from "@/components/deliverables/deliverable-cards";
 import { Card, CardContent } from "@/components/ui/card";
-import { db } from "@/lib/db";
+import { useDemoStore, useHydrated } from "@/lib/demo/hooks";
 
-export default async function DeliverablesPage() {
-  const deliverables = await db.deliverable.findMany({
-    orderBy: { createdAt: "desc" },
-    include: {
-      workflowRun: { select: { title: true } },
-    },
-  });
+export default function DeliverablesPage() {
+  const hydrated = useHydrated();
+  const store = useDemoStore();
+  const deliverables = store.workflows
+    .flatMap((wf) =>
+      wf.deliverables.map((item) => ({
+        ...item,
+        workflowTitle: item.workflowTitle ?? wf.title,
+      }))
+    )
+    .sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
 
   return (
     <>
       <AppHeader
         title="交付物"
-        description="AI 生成的产品交付物 — PRD、评审报告、执行计划等"
+        description="本地保存的产品交付物 — PRD、评审报告、执行计划等"
       />
       <PageContainer>
-        {deliverables.length === 0 ? (
+        {!hydrated ? (
+          <p className="text-sm text-muted-foreground">加载中...</p>
+        ) : deliverables.length === 0 ? (
           <Card>
             <CardContent className="py-8 text-center text-muted-foreground">
               暂无交付物。{" "}
@@ -30,16 +38,7 @@ export default async function DeliverablesPage() {
             </CardContent>
           </Card>
         ) : (
-          <DeliverableCards
-            deliverables={deliverables.map((item) => ({
-              id: item.id,
-              type: item.type,
-              title: item.title,
-              content: item.content,
-              createdAt: item.createdAt.toISOString(),
-              workflowTitle: item.workflowRun.title,
-            }))}
-          />
+          <DeliverableCards deliverables={deliverables} />
         )}
       </PageContainer>
     </>
